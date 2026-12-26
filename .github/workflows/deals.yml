@@ -1,0 +1,45 @@
+name: Gaming Deals Notifier
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+jobs:
+  check-deals:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Restore seen deals database
+        uses: actions/cache/restore@v4
+        with:
+          path: seen_deals.db
+          key: seen-deals-${{ github.run_id }}
+          restore-keys: |
+            seen-deals-
+
+      - name: Check for gaming deals and notify Discord
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        run: |
+          if [ ! -f seen_deals.db ]; then
+            echo "First cloud run detected — sending test alert and seeding current deals..."
+            python deal_watcher.py --config config.github.json --test
+            python deal_watcher.py --config config.github.json --seed
+          else
+            python deal_watcher.py --config config.github.json --once
+          fi
+
+      - name: Save updated seen deals database
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: seen_deals.db
+          key: seen-deals-${{ github.run_id }}
