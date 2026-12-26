@@ -1,0 +1,5 @@
+# Keep your local Discord webhook URL and local SQLite DB private
+config.json
+seen_deals.db
+__pycache__/
+*.pyc

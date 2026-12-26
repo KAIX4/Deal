@@ -1,0 +1,250 @@
+{
+  "discord_webhook_url": "",
+  "ping_role_id": "",
+  "check_interval_minutes": 10,
+  "max_notifications_per_run": 10,
+  "skip_overflow": false,
+  "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+  "price_targets": [
+    {
+      "name": "PS5 Console Snipe",
+      "keywords": [
+        "ps5",
+        "playstation 5"
+      ],
+      "match": "any",
+      "exclude": [
+        "controller",
+        "dualsense",
+        "cover",
+        "plate",
+        "stand",
+        "headset",
+        "cable",
+        "game",
+        "edition"
+      ],
+      "min_price": 120,
+      "max_price": 325
+    },
+    {
+      "name": "RTX 5070 Ti Gaming Laptop",
+      "keywords": [
+        "5070 ti",
+        "5070ti"
+      ],
+      "match": "any",
+      "exclude": [],
+      "min_price": 600,
+      "max_price": 1350
+    },
+    {
+      "name": "2TB NVMe SSD",
+      "keywords": [
+        "2tb",
+        "nvme"
+      ],
+      "match": "all",
+      "exclude": [
+        "enclosure",
+        "heatsink"
+      ],
+      "min_price": 45,
+      "max_price": 105
+    },
+    {
+      "name": "AM4 B550 Motherboard",
+      "keywords": [
+        "b550"
+      ],
+      "match": "any",
+      "exclude": [],
+      "min_price": 40,
+      "max_price": 90
+    },
+    {
+      "name": "240mm AIO Cooler",
+      "keywords": [
+        "240mm",
+        "aio"
+      ],
+      "match": "all",
+      "exclude": [],
+      "min_price": 25,
+      "max_price": 60
+    },
+    {
+      "name": "OLED Gaming Monitor",
+      "keywords": [
+        "oled",
+        "monitor"
+      ],
+      "match": "all",
+      "exclude": [
+        "arm",
+        "mount",
+        "stand"
+      ],
+      "min_price": 200,
+      "max_price": 475
+    }
+  ],
+  "sources": {
+    "bestbuy_open_box": {
+      "enabled": false,
+      "api_key": "",
+      "min_discount_percent": 30,
+      "conditions": [
+        "excellent",
+        "good",
+        "fair"
+      ],
+      "category_ids": [
+        "pcmcat287600050003",
+        "abcat0700000",
+        "abcat0500000"
+      ]
+    },
+    "buildapcsales": {
+      "enabled": false,
+      "min_upvotes": 50,
+      "limit": 25,
+      "require_include_keywords": false
+    },
+    "laptopdeals": {
+      "enabled": false,
+      "min_upvotes": 30,
+      "limit": 20,
+      "require_include_keywords": false
+    },
+    "consoledeals": {
+      "enabled": false,
+      "min_upvotes": 25,
+      "limit": 20,
+      "require_include_keywords": false
+    },
+    "rss_feeds": [
+      {
+        "name": "Slickdeals Frontpage (All Retailers)",
+        "enabled": true,
+        "url": "https://slickdeals.net/newsearch.php?mode=frontpage&searcharea=deals&searchin=first&rss=1",
+        "score_label": "Slickdeals Frontpage"
+      },
+      {
+        "name": "Slickdeals Popular (All Retailers)",
+        "enabled": true,
+        "url": "https://slickdeals.net/newsearch.php?mode=popdeals&searcharea=deals&searchin=first&rss=1",
+        "score_label": "Slickdeals Popular"
+      },
+      {
+        "name": "Slickdeals Hot Deals Forum (All Retailers)",
+        "enabled": true,
+        "url": "https://slickdeals.net/newsearch.php?searchin=first&forumchoice%5B%5D=9&rss=1",
+        "score_label": "Slickdeals Hot Deals"
+      },
+      {
+        "name": "Slickdeals Best Buy Open-Box",
+        "enabled": true,
+        "url": "https://slickdeals.net/newsearch.php?rss=1&q=best+buy+open+box&searcharea=deals&searchin=first&isUserSearch=1",
+        "default_retailer": "Best Buy",
+        "score_label": "Best Buy Open-Box Watch"
+      },
+      {
+        "name": "Slickdeals Open-Box & Clearance",
+        "enabled": true,
+        "url": "https://slickdeals.net/newsearch.php?rss=1&q=open+box&searcharea=deals&searchin=first&isUserSearch=1",
+        "score_label": "Open-Box Watch"
+      },
+      {
+        "name": "CamelCamelCamel Amazon Price Drops",
+        "enabled": false,
+        "url": "https://camelcamelcamel.com/top_drops/feed",
+        "default_retailer": "Amazon",
+        "score_label": "Amazon Top Price Drop"
+      }
+    ],
+    "cheapshark_games": {
+      "enabled": false,
+      "min_deal_rating": 8.5,
+      "min_savings_percent": 70,
+      "max_price": 30,
+      "min_steam_rating": 80,
+      "aaa_only": true,
+      "limit": 25
+    }
+  },
+  "wishlist_keywords": [
+    "open-box",
+    "open box",
+    "rog strix",
+    "b550",
+    "2tb nvme",
+    "240mm aio",
+    "rtx 5070",
+    "rtx 5080",
+    "rx 9070",
+    "oled monitor"
+  ],
+  "include_keywords": [
+    "gaming",
+    "gpu",
+    "graphics card",
+    "rtx",
+    "geforce",
+    "radeon",
+    "rx ",
+    "ryzen",
+    "cpu",
+    "processor",
+    "motherboard",
+    "b550",
+    "b650",
+    "am4",
+    "am5",
+    "nvme",
+    "m.2",
+    "ssd",
+    "ddr4",
+    "ddr5",
+    "power supply",
+    "psu",
+    "aio",
+    "liquid cooler",
+    "cpu cooler",
+    "pc case",
+    "gaming laptop",
+    "rog strix",
+    "zephyrus",
+    "legion",
+    "alienware",
+    "monitor",
+    "144hz",
+    "165hz",
+    "240hz",
+    "oled",
+    "1440p",
+    "ultrawide",
+    "mechanical keyboard",
+    "gaming mouse",
+    "headset",
+    "controller",
+    "dualsense",
+    "xbox",
+    "ps5",
+    "playstation",
+    "nintendo switch",
+    "steam deck",
+    "rog ally",
+    "legion go",
+    "capture card",
+    "microsd"
+  ],
+  "exclude_keywords": [
+    "expired",
+    "out of stock",
+    "ymmv",
+    "gift card",
+    "audible",
+    "kindle"
+  ]
+}
