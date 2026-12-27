@@ -116,6 +116,39 @@ def load_config(path: Path) -> dict[str, Any]:
         return json.load(f)
 
 
+SLICKDEALS_ID_RE = re.compile(r"/f/(\d+)")
+
+
+def normalize_title_key(title: str) -> str:
+    """Canonical title fingerprint for cross-feed deduplication (ignores prices & punctuation)."""
+    t = PRICE_RE.sub("", (title or "").lower())
+    t = re.sub(r"\b(open[- ]?box|free shipping|shipping|plus|w/|with|from|at)\b", " ", t)
+    t = re.sub(r"[^a-z0-9]+", " ", t).strip()
+    return t[:120]
+
+
+def canonical_rss_id(guid: str, link: str) -> str:
+    """Builds a source-independent deal ID so the same item across multiple RSS feeds never double-posts."""
+    for candidate in (link, guid):
+        m = SLICKDEALS_ID_RE.search(candidate or "")
+        if m:
+            return f"slickdeals:{m.group(1)}"
+    raw = (link or guid or "").strip()
+    parsed = urllib.parse.urlsplit(raw)
+    if parsed.scheme and parsed.netloc:
+        clean_url = urllib.parse.urlunsplit((parsed.scheme, parsed.netloc.lower(), parsed.path.rstrip("/"), "", ""))
+        return f"url:{clean_url}"
+    return f"guid:{raw}"
+
+
+def keyword_in_text(keyword: str, text: str) -> bool:
+    """Matches keyword on alphanumeric word boundaries to prevent partial-word false positives."""
+    k = keyword.strip().lower()
+    if not k:
+        return False
+    return re.search(rf"(?<![a-z0-9]){re.escape(k)}(?![a-z0-9])", text) is not None
+
+
 def init_db(db_path: Path) -> sqlite3.Connection:
     conn = sqlite3.connect(db_path)
     conn.execute(
@@ -124,24 +157,31 @@ def init_db(db_path: Path) -> sqlite3.Connection:
             deal_id TEXT PRIMARY KEY,
             source TEXT NOT NULL,
             title TEXT NOT NULL,
+            title_key TEXT,
             price_num REAL,
             seen_at TEXT NOT NULL
         )
         """
     )
-    # Handle upgrade from v1 schema lacking price_num column
     cols = {row[1] for row in conn.execute("PRAGMA table_info(seen_deals)").fetchall()}
     if "price_num" not in cols:
         conn.execute("ALTER TABLE seen_deals ADD COLUMN price_num REAL")
+    if "title_key" not in cols:
+        conn.execute("ALTER TABLE seen_deals ADD COLUMN title_key TEXT")
     conn.commit()
     return conn
 
 
 def should_notify_deal(conn: sqlite3.Connection, deal: Deal) -> bool:
-    """Returns True if unseen, OR if it's a tracked item whose price dropped by >= 5%."""
+    """Returns True if unseen by both deal_id and title fingerprint, OR if price dropped >= 5%."""
+    tkey = normalize_title_key(deal.title)
     row = conn.execute(
         "SELECT price_num FROM seen_deals WHERE deal_id = ?", (deal.deal_id,)
     ).fetchone()
+    if row is None and tkey:
+        row = conn.execute(
+            "SELECT price_num FROM seen_deals WHERE title_key = ?", (tkey,)
+        ).fetchone()
     if row is None:
         return True
     prev_price = row[0]
@@ -151,15 +191,17 @@ def should_notify_deal(conn: sqlite3.Connection, deal: Deal) -> bool:
 
 
 def mark_seen(conn: sqlite3.Connection, deal: Deal) -> None:
+    tkey = normalize_title_key(deal.title)
     conn.execute(
         """
-        INSERT INTO seen_deals (deal_id, source, title, price_num, seen_at)
-        VALUES (?, ?, ?, ?, ?)
+        INSERT INTO seen_deals (deal_id, source, title, title_key, price_num, seen_at)
+        VALUES (?, ?, ?, ?, ?, ?)
         ON CONFLICT(deal_id) DO UPDATE SET
+            title_key = excluded.title_key,
             price_num = excluded.price_num,
             seen_at = excluded.seen_at
         """,
-        (deal.deal_id, deal.source, deal.title, deal.price_num, datetime.now(timezone.utc).isoformat()),
+        (deal.deal_id, deal.source, deal.title, tkey, deal.price_num, datetime.now(timezone.utc).isoformat()),
     )
     conn.commit()
 
@@ -231,22 +273,30 @@ def check_price_targets(
     summary: str,
     price_num: float | None,
     price_targets: list[dict[str, Any]],
+    global_excludes: list[str] | None = None,
 ) -> str:
-    """Returns matched target name if keywords match AND min_price <= price_num <= max_price."""
+    """Returns matched target name if title keywords match AND min_price <= price_num <= max_price."""
     if price_num is None or not price_targets:
         return ""
-    haystack = f"{title} {summary}".lower()
+    title_l = (title or "").lower()
+    full_l = f"{title} {summary}".lower()
+    for bad in (global_excludes or []):
+        if keyword_in_text(bad, title_l):
+            return ""
     for rule in price_targets:
         keywords = [k.strip().lower() for k in rule.get("keywords", []) if k.strip()]
         if not keywords:
             continue
         match_mode = rule.get("match", "any").lower()
-        kw_ok = all(k in haystack for k in keywords) if match_mode == "all" else any(k in haystack for k in keywords)
+        kw_ok = (
+            all(keyword_in_text(k, title_l) for k in keywords)
+            if match_mode == "all"
+            else any(keyword_in_text(k, title_l) for k in keywords)
+        )
         if not kw_ok:
             continue
-        # Optional exclude words per target (e.g., avoid "case", "skin", "cable" on console targets)
         rule_excludes = [e.strip().lower() for e in rule.get("exclude", []) if e.strip()]
-        if any(e in haystack for e in rule_excludes):
+        if any(keyword_in_text(e, full_l) for e in rule_excludes):
             continue
         min_p = float(rule.get("min_price", 0))
         max_p = float(rule.get("max_price", 999999))
@@ -263,24 +313,22 @@ def matches_filters(
     wishlist_keywords: list[str],
     require_include: bool = True,
 ) -> tuple[bool, str]:
-    """Returns (should_keep, matched_wishlist_keyword)."""
-    haystack = f"{title} {summary}".lower()
+    """Matches electronics keywords strictly against the deal title on word boundaries."""
+    title_l = (title or "").lower()
 
     for bad in exclude_keywords:
-        if bad.strip() and bad.strip().lower() in haystack:
+        if keyword_in_text(bad, title_l):
             return False, ""
 
     for wish in wishlist_keywords:
-        w = wish.strip().lower()
-        if w and w in haystack:
+        if keyword_in_text(wish, title_l):
             return True, wish.strip()
 
     if not require_include or not include_keywords:
         return True, ""
 
     for kw in include_keywords:
-        k = kw.strip().lower()
-        if k and k in haystack:
+        if keyword_in_text(kw, title_l):
             return True, ""
 
     return False, ""
@@ -399,10 +447,9 @@ def fetch_reddit_deals(
     wishlist_kw = config.get("wishlist_keywords", [])
     price_targets = config.get("price_targets", [])
 
-    reddit_ua = "windows:gaming.deal.watcher:v2.1 (by /u/local_deal_watcher)"
     json_url = f"https://www.reddit.com/r/{subreddit}/hot.json?limit={limit}"
     try:
-        raw = http_get(json_url, user_agent=reddit_ua)
+        raw = http_get(json_url, user_agent=ua)
         payload = json.loads(raw.decode("utf-8"))
         children = payload.get("data", {}).get("children", [])
         for child in children:
@@ -453,15 +500,13 @@ def fetch_reddit_deals(
                     target_name=target_hit,
                 )
             )
-        time.sleep(2.5)
         return deals
     except Exception as exc:
         log.warning("Reddit JSON failed for r/%s (%s); trying RSS fallback...", subreddit, exc)
-        time.sleep(2.5)
 
-    rss_url = f"https://www.reddit.com/r/{subreddit}/.rss"
+    rss_url = f"https://www.reddit.com/r/{subreddit}/hot/.rss?limit={limit}"
     try:
-        raw = http_get(rss_url, user_agent=reddit_ua)
+        raw = http_get(rss_url, user_agent=ua)
         root = ET.fromstring(raw)
         ns = {"atom": "http://www.w3.org/2005/Atom"}
         for entry in root.findall("atom:entry", ns):
@@ -497,7 +542,6 @@ def fetch_reddit_deals(
                     target_name=target_hit,
                 )
             )
-        time.sleep(2.5)
     except Exception as exc:
         log.error("Reddit RSS fallback also failed for r/%s: %s", subreddit, exc)
 
@@ -533,7 +577,7 @@ def fetch_generic_rss(
             if not price_str:
                 price_str, price_num = extract_price_info(desc)
 
-            target_hit = check_price_targets(title, desc, price_num, price_targets)
+            target_hit = check_price_targets(title, desc, price_num, price_targets, global_excludes=exclude_kw)
             keep, wish_hit = matches_filters(
                 title, desc, include_kw, exclude_kw, wishlist_kw, require_include=True
             )
@@ -544,7 +588,7 @@ def fetch_generic_rss(
             cat = "price_target" if target_hit else ("wishlist" if wish_hit else detect_category(title, source_name))
             deals.append(
                 Deal(
-                    deal_id=f"rss:{source_name}:{guid}",
+                    deal_id=canonical_rss_id(guid, link),
                     title=title,
                     url=link,
                     source=source_name,
@@ -785,7 +829,18 @@ def run_cycle(
     seed_only: bool = False,
 ) -> int:
     deals = collect_all_deals(config)
-    new_deals = [d for d in deals if should_notify_deal(conn, d)]
+    unique_deals: list[Deal] = []
+    seen_ids_in_run: set[str] = set()
+    seen_titles_in_run: set[str] = set()
+    for d in deals:
+        tkey = normalize_title_key(d.title)
+        if d.deal_id in seen_ids_in_run or (tkey and tkey in seen_titles_in_run):
+            continue
+        seen_ids_in_run.add(d.deal_id)
+        if tkey:
+            seen_titles_in_run.add(tkey)
+        unique_deals.append(d)
+    new_deals = [d for d in unique_deals if should_notify_deal(conn, d)]
 
     if seed_only:
         for d in new_deals:
